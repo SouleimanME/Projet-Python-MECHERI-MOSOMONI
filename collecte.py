@@ -1,16 +1,16 @@
 import html
 import json
-import re
 import urllib.parse
 import urllib.request
 
 import pandas as pd
 import xmltodict
 
+from Corpus import supprimer_balises
+
 
 def nettoyer(texte):
-    texte = re.sub(r"<[^>]+>", " ", html.unescape(texte or ""))
-    return " ".join(texte.split())
+    return " ".join(supprimer_balises(html.unescape(texte or "")).split())
 
 
 def lire_hackernews(donnees):
@@ -21,26 +21,33 @@ def lire_hackernews(donnees):
                      "auteur": hit["author"],
                      "date": hit["created_at"],
                      "url": hit.get("url") or "https://news.ycombinator.com/item?id=" + hit["objectID"],
+                     # pas de story_text quand le post est juste un lien, on prend le titre à la place
                      "texte": nettoyer(hit.get("story_text")) or titre,
-                     "origine": "hackernews"})
+                     "type": "hackernews",
+                     "nb_commentaires": hit.get("num_comments") or 0,
+                     "coauteurs": ""})
     return docs
 
 
 def lire_arxiv(texte_xml):
     entrees = xmltodict.parse(texte_xml)["feed"].get("entry", [])
+    # piège : avec un seul article, xmltodict renvoie un dict et pas une liste
     if isinstance(entrees, dict):
         entrees = [entrees]
     docs = []
     for entree in entrees:
         auteurs = entree["author"]
-        if isinstance(auteurs, list):
-            auteurs = auteurs[0]
+        if isinstance(auteurs, dict):
+            auteurs = [auteurs]
+        noms = [nettoyer(a["name"]) for a in auteurs]
         docs.append({"titre": nettoyer(entree["title"]),
-                     "auteur": auteurs["name"],
+                     "auteur": noms[0],
                      "date": entree["published"],
                      "url": entree["id"],
                      "texte": nettoyer(entree["summary"]),
-                     "origine": "arxiv"})
+                     "type": "arxiv",
+                     "nb_commentaires": 0,
+                     "coauteurs": ";".join(noms[1:])})
     return docs
 
 
